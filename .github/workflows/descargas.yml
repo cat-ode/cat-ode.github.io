@@ -1,0 +1,29 @@
+name: descargas
+# Cat-ode · junta los instaladores que llegan troceados (git no admite archivos de más de 100 MB) y los publica en «descargas».
+# Sin token personal: el de esta tarea (GITHUB_TOKEN), con permiso solo para este repositorio.
+on:
+  push:
+    branches: [paquetes]
+permissions:
+  contents: write
+jobs:
+  subir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paquetes
+      - name: Juntar, comprobar y publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p salida
+          for f in $(jq -r '.archivos | keys[]' manifiesto.json); do
+            cat partes/"$f".parte* > salida/"$f"
+            echo "$(jq -r --arg f "$f" '.archivos[$f]' manifiesto.json)  salida/$f" | sha256sum -c -
+          done
+          gh release view descargas >/dev/null 2>&1 || gh release create descargas --target main \
+            --title "Descargas de Cat-ode" --notes "Instaladores de Cat-ode. Cómo instalarla en cada sistema: https://cat-ode.github.io"
+          gh release upload descargas salida/* --clobber
+          gh release view descargas --json assets --jq '.assets[] | "\(.name) \(.size)"'
